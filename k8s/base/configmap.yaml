@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ai-devops-config
+  namespace: ai-devops
+data:
+  aws_region: "us-east-1"
+  bedrock_model_id: "anthropic.claude-3-sonnet-20240229-v1:0"
+  vector_db_type: "opensearch"
+  opensearch_endpoint: ""
+  log_level: "INFO"
