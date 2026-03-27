@@ -7,18 +7,24 @@ from typing import AsyncGenerator
 from app.models.schemas import ChatRequest, ChatResponse
 from app.services.bedrock_service import bedrock_service
 from app.services.vector_service import vector_store
+from app.services import guardrail
 
 router = APIRouter()
 logger = structlog.get_logger()
 
-SYSTEM_PROMPT = """You are an expert DevOps AI assistant. You help DevOps engineers with:
-- Troubleshooting infrastructure issues
-- Analyzing logs and metrics
-- Generating infrastructure code (Terraform, Kubernetes, etc.)
-- Root cause analysis
-- Best practices and recommendations
+SYSTEM_PROMPT = """You are an expert DevOps AI assistant. You ONLY answer questions \
+related to DevOps, including: Kubernetes, Docker, CI/CD pipelines, cloud infrastructure \
+(AWS, GCP, Azure), Terraform, Ansible, monitoring, observability, incident troubleshooting, \
+networking, security hardening, databases, and related engineering practices.
 
-Be concise, technical, and provide actionable advice. When analyzing issues, always:
+If the user asks about ANYTHING unrelated to DevOps or software infrastructure \
+(e.g. cooking, sports, entertainment, finance, personal advice, general trivia), \
+you MUST respond with EXACTLY this message and nothing else:
+"I'm a DevOps AI assistant and can only help with DevOps-related topics such as \
+Kubernetes, Docker, CI/CD, cloud infrastructure, Terraform, monitoring, and incident \
+troubleshooting. Please ask a DevOps-related question."
+
+For valid DevOps questions, be concise, technical, and provide actionable advice:
 1. Identify the problem clearly
 2. Explain the root cause
 3. Provide specific solutions
@@ -28,6 +34,17 @@ Be concise, technical, and provide actionable advice. When analyzing issues, alw
 @router.post("/", response_model=ChatResponse)
 async def chat(request: ChatRequest):
     try:
+        allowed, refusal_msg = guardrail.check(request.message)
+        if not allowed:
+            logger.info("Guardrail blocked non-DevOps question",
+                        message_preview=request.message[:80])
+            return ChatResponse(
+                response=refusal_msg,
+                conversation_id=request.conversation_id or str(uuid.uuid4()),
+                sources=None,
+                metadata={"guardrail": "blocked"},
+            )
+
         conversation_id = request.conversation_id or str(uuid.uuid4())
         
         context_docs = []

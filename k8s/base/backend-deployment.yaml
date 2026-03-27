@@ -39,6 +39,12 @@ spec:
             configMapKeyRef:
               name: ai-devops-config
               key: vector_db_type
+        - name: AWS_BEARER_TOKEN_BEDROCK
+          valueFrom:
+            secretKeyRef:
+              name: bedrock-credentials
+              key: api_key
+              optional: true
         - name: AWS_ACCESS_KEY_ID
           valueFrom:
             secretKeyRef:

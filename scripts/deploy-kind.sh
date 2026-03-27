@@ -1,6 +1,14 @@
 #!/bin/bash
 set -e
 
+# Load .env file if it exists
+if [ -f "$(dirname "$0")/../.env" ]; then
+    echo "📄 Loading .env file..."
+    set -a
+    source "$(dirname "$0")/../.env"
+    set +a
+fi
+
 echo "🚀 Deploying AI DevOps Copilot to Kind cluster..."
 
 # Check if kind cluster exists
@@ -42,18 +50,23 @@ echo "📥 Loading images into Kind cluster..."
 kind load docker-image ai-devops-backend:latest --name ai-devops
 kind load docker-image ai-devops-frontend:latest --name ai-devops
 
+# Deploy using kustomize (this creates the namespace)
+echo "☸️  Deploying to Kubernetes..."
+kubectl apply -k k8s/overlays/kind
+
 # Create secrets if they don't exist
 echo "🔐 Creating secrets..."
+if ! kubectl get secret bedrock-credentials -n ai-devops &> /dev/null; then
+    kubectl create secret generic bedrock-credentials \
+        --from-literal=api_key="${AWS_BEARER_TOKEN_BEDROCK:-}" \
+        -n ai-devops
+fi
 if ! kubectl get secret aws-credentials -n ai-devops &> /dev/null; then
     kubectl create secret generic aws-credentials \
         --from-literal=access_key_id="${AWS_ACCESS_KEY_ID:-}" \
         --from-literal=secret_access_key="${AWS_SECRET_ACCESS_KEY:-}" \
-        -n ai-devops --dry-run=client -o yaml | kubectl apply -f -
+        -n ai-devops
 fi
-
-# Deploy using kustomize
-echo "☸️  Deploying to Kubernetes..."
-kubectl apply -k k8s/overlays/kind
 
 # Wait for deployments
 echo "⏳ Waiting for deployments to be ready..."
